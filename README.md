@@ -10,7 +10,8 @@
 
 | Imagem | Descrição |
 |---|---|
-| `josuemadureira/chatwoot-custom:1.23.0` | **Atual + EM PRODUÇÃO** (deploy 2026-12-16) — 1.22.2 + **caixas da Orkesio/Uazapi (tipo API): cliente que volta depois de resolvido abre conversa nova** em vez de reabrir o atendimento antigo (igual à API oficial da Meta) |
+| `josuemadureira/chatwoot-custom:1.24.0` | **Atual + EM PRODUÇÃO** (deploy 2026-12-16) — 1.23.0 + **editar mensagem enviada no WhatsApp** (caixas Orkesio, até 15 min) + **confirmação de entrega/leitura (✓✓)** via webhook `message.status` da Orkesio |
+| `josuemadureira/chatwoot-custom:1.23.0` | 1.22.2 + **caixas da Orkesio/Uazapi (tipo API): cliente que volta depois de resolvido abre conversa nova** em vez de reabrir o atendimento antigo (igual à API oficial da Meta) |
 | `josuemadureira/chatwoot-custom:1.22.2` | 1.22.1 + **fix crítico: conversas do Chat Interno apareciam em "Não atribuídas"/"Todos"** da tela normal (todo usuário é membro automático da caixa "Chat Interno", que nunca tem auto-assign — as conversas internas se acumulavam lá misturadas com as de clientes) |
 | `josuemadureira/chatwoot-custom:1.22.1` | 1.22.0 + **fix: ainda tinha muito azul** (botões "+", "Adicionar nota", bolhas de mensagem) porque "blue" é a cor PADRÃO dos componentes novos quando nenhuma outra é escolhida — agora também é verde da Penha |
 | `josuemadureira/chatwoot-custom:1.22.0` | 1.21.7 + **paleta de cores da marca Penha em todo o Chatwoot** (dashboard + widget do cliente): botões, links, checks e destaques trocados de azul para o verde da Penha |
@@ -62,7 +63,7 @@
 
 ```bash
 # Baixar a imagem atual
-docker pull josuemadureira/chatwoot-custom:1.23.0
+docker pull josuemadureira/chatwoot-custom:1.24.0
 ```
 
 ---
@@ -73,7 +74,8 @@ Cada versão publicada no Docker Hub tem uma **Release** correspondente no GitHu
 
 | Release | Destaque |
 |---|---|
-| [1.23.0](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.23.0) — **Latest** | Caixas da Orkesio/Uazapi: cliente que volta depois de resolvido abre conversa nova |
+| [1.24.0](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.0) — **Latest** | Editar mensagem enviada no WhatsApp + confirmação de entrega/leitura (✓✓) nas caixas da Orkesio |
+| [1.23.0](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.23.0) | Caixas da Orkesio/Uazapi: cliente que volta depois de resolvido abre conversa nova |
 | [1.22.2](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.22.2) | Fix crítico: conversas do Chat Interno apareciam em "Não atribuídas"/"Todos" |
 | [1.22.1](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.22.1) | Fix: escala "blue" (cor padrão dos botões/bolhas) também trocada pro verde da Penha |
 | [1.22.0](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.22.0) | Paleta de cores da marca Penha em todo o Chatwoot (dashboard + widget) |
@@ -124,9 +126,34 @@ Cada versão publicada no Docker Hub tem uma **Release** correspondente no GitHu
 
 ## ✨ Funcionalidades Implementadas
 
+### 1.24.0 – Editar mensagem no WhatsApp + confirmação de entrega/leitura (Orkesio) (2026-12-16)
+
+**Base:** `josuemadureira/chatwoot-custom:1.23.0`. Imagem `v4.18.28`. Backend + frontend. **EM PRODUÇÃO** (deploy autorizado, 2026-12-16). **ESTE É O ÚLTIMO.**
+
+#### ✏️ Editar mensagem enviada (caixas da Orkesio)
+- Botão direito numa mensagem enviada → **Editar**. Abre uma janela com o texto (a assinatura do atendente fica de fora e é recolocada ao salvar). Enter salva · Shift+Enter quebra linha · Esc cancela.
+- O WhatsApp do cliente mostra a mensagem como "editada"; no Chatwoot aparece **"editada"** ao lado da hora (`content_attributes.edited` / `edited_at`).
+- Regras (conferidas no servidor): só caixas configuradas em `ORKESIO_CHATWOOT_INBOX_IDS`, só texto sem anexo, só mensagem enviada pela equipe, só a própria (admin edita qualquer uma), **até 15 minutos** (limite do WhatsApp).
+- Como acha a mensagem no WhatsApp: a integração da Orkesio guarda `track_source: chatwoot` e `track_id: <num>:<contato>:<caixa>:<conversa>:<id da msg no Chatwoot>` → `GET /messages` na janela de horário → `PATCH /messages {message_id, text}`.
+- **Eco da edição:** a integração da Orkesio devolvia cada edição como uma mensagem NOVA `"<texto>\n\n✏️ [Mensagem editada]"` respondendo a original (duplicata). Agora o `create` reconhece esse eco e **atualiza a mensagem original** — vale também para edições feitas **pelo celular**.
+
+#### ✓✓ Confirmação de entrega e leitura
+- 🐛 **Sintoma:** desde a migração para a Orkesio, todas as mensagens enviadas ficavam só como "enviada" (nenhuma entregue/lida). A integração nativa Orkesio→Chatwoot não repassa status.
+- 🔧 **Fix:** webhook próprio da Orkesio (formato `orkesio`, evento `message.status`, assinado no padrão *Standard Webhooks*) → `POST /webhooks/orkesio` → `Orkesio::StatusUpdateJob` (fila `low`) acha a mensagem (pelo `source_id` ou pelo `track_id`, com cache de 7 dias) e atualiza o status. O status só sobe (enviada → entregue → lida; "áudio ouvido" = lida). Assinatura inválida → 401.
+
+#### Configuração (variáveis de ambiente em `chatwoot_app` e `chatwoot_sidekiq` — nunca no repositório)
+`ORKESIO_URL`, `ORKESIO_TOKEN`, `ORKESIO_INBOX_ID`, `ORKESIO_CHATWOOT_INBOX_IDS` (ex.: `26`), `ORKESIO_WEBHOOK_SECRET` (`whsec_...`, gerado ao criar o webhook na Orkesio).
+
+#### Arquivos
+- `app/controllers/api/v1/accounts/conversations/messages_controller.rb` — `edit_content` + absorção do eco
+- `app/services/orkesio/client.rb` — cliente da API da Orkesio + verificação de assinatura
+- `app/jobs/orkesio/status_update_job.rb`, `app/controllers/webhooks/orkesio_controller.rb` — status
+- `config/routes.rb` — `patch :edit_content` e `post 'webhooks/orkesio'`
+- Frontend (recompilado): `MessageContextMenu.vue` (item Editar + janela), `Message.vue` (quando oferecer), `MessageMeta.vue` ("editada"), `api/inbox/message.js`, `store/.../actions.js`
+
 ### 1.23.0 – Caixas da Orkesio/Uazapi: cliente que volta abre conversa nova (2026-12-16)
 
-**Base:** `josuemadureira/chatwoot-custom:1.22.2`. Imagem `v4.18.27`. Só o backend mudou. **EM PRODUÇÃO** (deploy autorizado, 2026-12-16). **ESTE É O ÚLTIMO.**
+**Base:** `josuemadureira/chatwoot-custom:1.22.2`. Imagem `v4.18.27`. Só o backend mudou. Substituída pela 1.24.0.
 
 - **Contexto:** preparação para sair da API oficial da Meta e voltar para a **Orkesio** (antiga Uazapi), que se liga ao Chatwoot por uma caixa do tipo **API**.
 - 🐛 **Sintoma (visto no teste):** a integração da Orkesio sempre posta a mensagem do cliente na **última conversa** dele (`POST /conversations/:id/messages`), mesmo resolvida — e o Chatwoot reabria o atendimento antigo, com etiqueta/time/atendente anteriores. Na Meta, cliente que volta depois de resolvido abre conversa **nova**. (A Orkesio também manda `PATCH /conversations/:id` com `status: pending`, mas esse endpoint só aceita `priority` — quem reabria de fato era a mensagem.)
@@ -660,11 +687,11 @@ COPY copilot/CopilotLauncher.vue /app/app/javascript/dashboard/components-next/c
 #
 # 2. Build da imagem
 cd chatwoot-fix
-docker build -t josuemadureira/chatwoot-custom:1.23.0 .
+docker build -t josuemadureira/chatwoot-custom:1.24.0 .
 
 # 3. Push para o Docker Hub
 docker login -u josuemadureira
-docker push josuemadureira/chatwoot-custom:1.23.0
+docker push josuemadureira/chatwoot-custom:1.24.0
 ```
 
 ---
@@ -692,10 +719,10 @@ NODE_ENV=production pnpm exec vite build
 
 ## 🚀 Deploy
 
-O Chatwoot roda em Docker (gerenciado pelo Portainer). O compose usa as imagens `josuemadureira/chatwoot-custom:1.23.0`.
+O Chatwoot roda em Docker (gerenciado pelo Portainer). O compose usa as imagens `josuemadureira/chatwoot-custom:1.24.0`.
 
 1. Faça **backup do compose** antes de editar.
-2. No compose, troque a versão (`1.22.2` → `1.23.0`) em `chatwoot_app` e `chatwoot_sidekiq`.
+2. No compose, troque a versão (`1.23.0` → `1.24.0`) em `chatwoot_app` e `chatwoot_sidekiq`. A partir da 1.24.0, os dois serviços também precisam das variáveis `ORKESIO_URL`, `ORKESIO_TOKEN`, `ORKESIO_INBOX_ID`, `ORKESIO_CHATWOOT_INBOX_IDS` e `ORKESIO_WEBHOOK_SECRET` (valores só no compose do servidor — nunca no repositório).
 3. Suba apenas os serviços alterados (Postgres/Redis ficam intocados):
 
 ```bash
@@ -710,7 +737,7 @@ docker compose -f <caminho-compose> -p chatwoot up -d chatwoot_app chatwoot_side
 
 | Pasta/Arquivo | Conteúdo |
 |---|---|
-| `chatwoot-fix/Dockerfile` | Overlay da imagem 1.23.0 |
+| `chatwoot-fix/Dockerfile` | Overlay da imagem 1.24.0 |
 | `chatwoot-fix/internal_chat_controller.rb` | Controller corrigido (bugs 1 e 2 + `latest_ids` com `.reorder` + reply `in_reply_to`/`replied_to` + **forward** + **`create_group`** + `has_open_chat` só p/ conversas diretas) |
 | `chatwoot-fix/config/routes.rb` | Rotas (inclui `post :forward` e `post :create_group` — a base v4.14.2 não tem) |
 | `chatwoot-fix/app/services/whatsapp/incoming_message_base_service.rb` | Sanitização de filename de anexos recebidos (corta o sufixo `;filename*=`) — 1.10.0 |
@@ -724,7 +751,10 @@ docker compose -f <caminho-compose> -p chatwoot up -d chatwoot_app chatwoot_side
 | `chatwoot-fix/app/javascript/dashboard/components-next/NewConversation/components/ContactSelector.vue` | Mostra "Contato - Empresa" no picker de nova conversa — 1.18.0 |
 | `chatwoot-fix/app/javascript/dashboard/assets/images/no-chat-custom.jpg` + `EmptyStateMessage.vue` | Imagem personalizada na tela "sem conversa selecionada" — 1.19.0 |
 | `chatwoot-fix/app/javascript/dashboard/assets/images/no-internal-chat-custom.jpg` + `InternalChatLayout.vue` | Imagem personalizada no Chat Interno sem conversa selecionada — 1.20.0 |
-| `chatwoot-fix/app/controllers/api/v1/accounts/conversations/messages_controller.rb` | Caixas API (Orkesio/Uazapi): mensagem de cliente em conversa resolvida vai para conversa nova — 1.23.0 |
+| `chatwoot-fix/app/controllers/api/v1/accounts/conversations/messages_controller.rb` | Caixas API (Orkesio/Uazapi): mensagem de cliente em conversa resolvida vai para conversa nova — 1.23.0; ação `edit_content` (editar no WhatsApp) + absorção do eco "✏️ [Mensagem editada]" — 1.24.0 |
+| `chatwoot-fix/app/services/orkesio/client.rb` | Cliente da API da Orkesio (busca a mensagem pelo `track_id`, edita, confere assinatura do webhook) — 1.24.0 |
+| `chatwoot-fix/app/jobs/orkesio/status_update_job.rb` + `app/controllers/webhooks/orkesio_controller.rb` | Webhook `POST /webhooks/orkesio` (evento `message.status`, assinado) → ✓✓ entregue/lida — 1.24.0 |
+| `chatwoot-fix/config/routes.rb` (1.24.0) | `patch :edit_content` nas mensagens + `post 'webhooks/orkesio'` |
 | `README.md` | Este documento |
 
 ---
