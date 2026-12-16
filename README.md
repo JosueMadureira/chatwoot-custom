@@ -10,7 +10,8 @@
 
 | Imagem | Descrição |
 |---|---|
-| `josuemadureira/chatwoot-custom:1.22.2` | **Atual + EM PRODUÇÃO** (deploy 2026-09-21) — 1.22.1 + **fix crítico: conversas do Chat Interno apareciam em "Não atribuídas"/"Todos"** da tela normal (todo usuário é membro automático da caixa "Chat Interno", que nunca tem auto-assign — as conversas internas se acumulavam lá misturadas com as de clientes) |
+| `josuemadureira/chatwoot-custom:1.23.0` | **Atual + EM PRODUÇÃO** (deploy 2026-12-16) — 1.22.2 + **caixas da Orkesio/Uazapi (tipo API): cliente que volta depois de resolvido abre conversa nova** em vez de reabrir o atendimento antigo (igual à API oficial da Meta) |
+| `josuemadureira/chatwoot-custom:1.22.2` | 1.22.1 + **fix crítico: conversas do Chat Interno apareciam em "Não atribuídas"/"Todos"** da tela normal (todo usuário é membro automático da caixa "Chat Interno", que nunca tem auto-assign — as conversas internas se acumulavam lá misturadas com as de clientes) |
 | `josuemadureira/chatwoot-custom:1.22.1` | 1.22.0 + **fix: ainda tinha muito azul** (botões "+", "Adicionar nota", bolhas de mensagem) porque "blue" é a cor PADRÃO dos componentes novos quando nenhuma outra é escolhida — agora também é verde da Penha |
 | `josuemadureira/chatwoot-custom:1.22.0` | 1.21.7 + **paleta de cores da marca Penha em todo o Chatwoot** (dashboard + widget do cliente): botões, links, checks e destaques trocados de azul para o verde da Penha |
 | `josuemadureira/chatwoot-custom:1.21.7` | 1.21.6 + **fix: conversas do Chat Interno com mais de 100 mensagens tinham o resto do histórico inacessível** — agora carrega automaticamente ao rolar até o topo |
@@ -61,7 +62,7 @@
 
 ```bash
 # Baixar a imagem atual
-docker pull josuemadureira/chatwoot-custom:1.22.2
+docker pull josuemadureira/chatwoot-custom:1.23.0
 ```
 
 ---
@@ -72,7 +73,8 @@ Cada versão publicada no Docker Hub tem uma **Release** correspondente no GitHu
 
 | Release | Destaque |
 |---|---|
-| [1.22.2](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.22.2) — **Latest** | Fix crítico: conversas do Chat Interno apareciam em "Não atribuídas"/"Todos" |
+| [1.23.0](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.23.0) — **Latest** | Caixas da Orkesio/Uazapi: cliente que volta depois de resolvido abre conversa nova |
+| [1.22.2](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.22.2) | Fix crítico: conversas do Chat Interno apareciam em "Não atribuídas"/"Todos" |
 | [1.22.1](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.22.1) | Fix: escala "blue" (cor padrão dos botões/bolhas) também trocada pro verde da Penha |
 | [1.22.0](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.22.0) | Paleta de cores da marca Penha em todo o Chatwoot (dashboard + widget) |
 | [1.21.7](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.21.7) | Fix: Chat Interno com mais de 100 mensagens tinha o resto do histórico inacessível |
@@ -122,9 +124,18 @@ Cada versão publicada no Docker Hub tem uma **Release** correspondente no GitHu
 
 ## ✨ Funcionalidades Implementadas
 
+### 1.23.0 – Caixas da Orkesio/Uazapi: cliente que volta abre conversa nova (2026-12-16)
+
+**Base:** `josuemadureira/chatwoot-custom:1.22.2`. Imagem `v4.18.27`. Só o backend mudou. **EM PRODUÇÃO** (deploy autorizado, 2026-12-16). **ESTE É O ÚLTIMO.**
+
+- **Contexto:** preparação para sair da API oficial da Meta e voltar para a **Orkesio** (antiga Uazapi), que se liga ao Chatwoot por uma caixa do tipo **API**.
+- 🐛 **Sintoma (visto no teste):** a integração da Orkesio sempre posta a mensagem do cliente na **última conversa** dele (`POST /conversations/:id/messages`), mesmo resolvida — e o Chatwoot reabria o atendimento antigo, com etiqueta/time/atendente anteriores. Na Meta, cliente que volta depois de resolvido abre conversa **nova**. (A Orkesio também manda `PATCH /conversations/:id` com `status: pending`, mas esse endpoint só aceita `priority` — quem reabria de fato era a mensagem.)
+- 🔧 **Fix:** em `MessagesController#create`, mensagem `incoming` numa conversa **resolvida** de caixa API vai para a conversa ativa (aberta/pendente/adiada) do contato nessa caixa ou, se não houver, para uma conversa **nova**. Fora da regra: Chat Interno (`internal`), mensagens de saída, caixas com `lock_to_single_conversation` e conversas não resolvidas. Mensagens simultâneas (imagem + legenda) são protegidas pelo índice único de "uma conversa aberta por contato/caixa" (`RecordNotUnique` → usa a conversa que a primeira criou).
+- **Arquivo:** `app/controllers/api/v1/accounts/conversations/messages_controller.rb`
+
 ### 1.22.2 – Fix crítico: Chat Interno vazava para "Não atribuídas" (2026-09-21)
 
-**Base:** `josuemadureira/chatwoot-custom:1.22.1`. Só o backend mudou. **EM PRODUÇÃO** (deploy autorizado, 2026-09-21). **ESTE É O ÚLTIMO.**
+**Base:** `josuemadureira/chatwoot-custom:1.22.1`. Só o backend mudou.
 
 - 🐛 **Sintoma:** no usuário Sistema (Admin), a aba "Não atribuídas" mostrava vários "Sistema Interno" contendo todas as mensagens trocadas entre colaboradores no Chat Interno.
 - **Causa:** o Chat Interno usa uma caixa de entrada real chamada "Chat Interno" (criada automaticamente, `enable_auto_assignment: false`), e **todo usuário da conta é adicionado como membro dela**. A consulta principal de conversas (`ConversationFinder`) nunca excluía `internal: true` — então essas conversas, que nunca são atribuídas, se acumulavam para sempre em "Não atribuídas"/"Todos" de qualquer agente com acesso amplo.
@@ -649,11 +660,11 @@ COPY copilot/CopilotLauncher.vue /app/app/javascript/dashboard/components-next/c
 #
 # 2. Build da imagem
 cd chatwoot-fix
-docker build -t josuemadureira/chatwoot-custom:1.20.1 .
+docker build -t josuemadureira/chatwoot-custom:1.23.0 .
 
 # 3. Push para o Docker Hub
 docker login -u josuemadureira
-docker push josuemadureira/chatwoot-custom:1.20.1
+docker push josuemadureira/chatwoot-custom:1.23.0
 ```
 
 ---
@@ -681,10 +692,10 @@ NODE_ENV=production pnpm exec vite build
 
 ## 🚀 Deploy
 
-O Chatwoot roda em Docker (gerenciado pelo Portainer). O compose usa as imagens `josuemadureira/chatwoot-custom:1.20.1`.
+O Chatwoot roda em Docker (gerenciado pelo Portainer). O compose usa as imagens `josuemadureira/chatwoot-custom:1.23.0`.
 
 1. Faça **backup do compose** antes de editar.
-2. No compose, troque a versão (`1.20.0` → `1.20.1`) em `chatwoot_app` e `chatwoot_sidekiq`.
+2. No compose, troque a versão (`1.22.2` → `1.23.0`) em `chatwoot_app` e `chatwoot_sidekiq`.
 3. Suba apenas os serviços alterados (Postgres/Redis ficam intocados):
 
 ```bash
@@ -699,7 +710,7 @@ docker compose -f <caminho-compose> -p chatwoot up -d chatwoot_app chatwoot_side
 
 | Pasta/Arquivo | Conteúdo |
 |---|---|
-| `chatwoot-fix/Dockerfile` | Overlay da imagem 1.20.1 |
+| `chatwoot-fix/Dockerfile` | Overlay da imagem 1.23.0 |
 | `chatwoot-fix/internal_chat_controller.rb` | Controller corrigido (bugs 1 e 2 + `latest_ids` com `.reorder` + reply `in_reply_to`/`replied_to` + **forward** + **`create_group`** + `has_open_chat` só p/ conversas diretas) |
 | `chatwoot-fix/config/routes.rb` | Rotas (inclui `post :forward` e `post :create_group` — a base v4.14.2 não tem) |
 | `chatwoot-fix/app/services/whatsapp/incoming_message_base_service.rb` | Sanitização de filename de anexos recebidos (corta o sufixo `;filename*=`) — 1.10.0 |
@@ -713,6 +724,7 @@ docker compose -f <caminho-compose> -p chatwoot up -d chatwoot_app chatwoot_side
 | `chatwoot-fix/app/javascript/dashboard/components-next/NewConversation/components/ContactSelector.vue` | Mostra "Contato - Empresa" no picker de nova conversa — 1.18.0 |
 | `chatwoot-fix/app/javascript/dashboard/assets/images/no-chat-custom.jpg` + `EmptyStateMessage.vue` | Imagem personalizada na tela "sem conversa selecionada" — 1.19.0 |
 | `chatwoot-fix/app/javascript/dashboard/assets/images/no-internal-chat-custom.jpg` + `InternalChatLayout.vue` | Imagem personalizada no Chat Interno sem conversa selecionada — 1.20.0 |
+| `chatwoot-fix/app/controllers/api/v1/accounts/conversations/messages_controller.rb` | Caixas API (Orkesio/Uazapi): mensagem de cliente em conversa resolvida vai para conversa nova — 1.23.0 |
 | `README.md` | Este documento |
 
 ---
