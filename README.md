@@ -10,7 +10,8 @@
 
 | Imagem | Descrição |
 |---|---|
-| `josuemadureira/chatwoot-custom:1.24.5` | **Atual + EM PRODUÇÃO** (deploy 2026-12-17) — 1.24.4 + mensagem recuperada vai **sempre** para o lugar dela, mesmo em conversa resolvida |
+| `josuemadureira/chatwoot-custom:1.24.6` | **Atual + EM PRODUÇÃO** (deploy 2026-12-29) — 1.24.5 + **atendentes (não admin) podem excluir mensagens enviadas** nas caixas da Orkesio |
+| `josuemadureira/chatwoot-custom:1.24.5` | 1.24.4 + mensagem recuperada vai **sempre** para o lugar dela, mesmo em conversa resolvida |
 | `josuemadureira/chatwoot-custom:1.24.4` | 1.24.3 + **mensagem recuperada preenche a original** (no lugar e horário dela) em vez de chegar duplicada |
 | `josuemadureira/chatwoot-custom:1.24.3` | 1.24.2 + **3ª tentativa** de recuperar mensagens "sem abrir" (30 s → +15 min → +30 min) |
 | `josuemadureira/chatwoot-custom:1.24.2` | 1.24.1 + **pede automaticamente nova cópia ao celular** (`POST /messages/reload`) quando chega mensagem "sem abrir" |
@@ -68,7 +69,7 @@
 
 ```bash
 # Baixar a imagem atual
-docker pull josuemadureira/chatwoot-custom:1.24.5
+docker pull josuemadureira/chatwoot-custom:1.24.6
 ```
 
 ---
@@ -79,7 +80,8 @@ Cada versão publicada no Docker Hub tem uma **Release** correspondente no GitHu
 
 | Release | Destaque |
 |---|---|
-| [1.24.5](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.5) — **Latest** | Mensagem recuperada vai sempre para o lugar dela (mesmo em conversa resolvida) |
+| [1.24.6](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.6) — **Latest** | Atendentes podem excluir mensagens enviadas nas caixas da Orkesio |
+| [1.24.5](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.5) | Mensagem recuperada vai sempre para o lugar dela (mesmo em conversa resolvida) |
 | [1.24.4](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.4) | Mensagem recuperada (Undecryptable) preenche a original em vez de duplicar |
 | [1.24.3](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.3) | 3ª tentativa de recuperar mensagens "sem abrir" (+30 min) |
 | [1.24.2](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.2) | Pede automaticamente nova cópia das mensagens "sem abrir" (Undecryptable) |
@@ -136,9 +138,17 @@ Cada versão publicada no Docker Hub tem uma **Release** correspondente no GitHu
 
 ## ✨ Funcionalidades Implementadas
 
+### 1.24.6 – Atendentes podem excluir mensagens enviadas nas caixas da Orkesio (2026-12-29)
+
+**Base:** `josuemadureira/chatwoot-custom:1.24.5`. Imagem `v4.18.34`. Só o backend mudou. **EM PRODUÇÃO** (deploy autorizado, 2026-12-29). **ESTE É O ÚLTIMO.**
+
+- 🐛 **Sintoma:** depois da migração para a Orkesio, excluir mensagem passou a apagar também no WhatsApp do cliente — mas usuários que não são administradores recebiam *"Apenas administradores podem excluir mensagens de clientes"*. O bloqueio vinha da época da API oficial da Meta, quando excluir só apagava do Chatwoot.
+- 🔧 **Fix (`MessagesController#destroy`):** mensagens **enviadas** (`outgoing`) em caixas configuradas na Orkesio (`ORKESIO_CHATWOOT_INBOX_IDS`) podem ser excluídas por **qualquer usuário**. Continuam só para administradores: mensagens **recebidas** do cliente (excluir apagaria só do Chatwoot) e caixas que não são da Orkesio (ex.: Financeiro, ainda na API oficial).
+- **Arquivo:** `app/controllers/api/v1/accounts/conversations/messages_controller.rb`
+
 ### 1.24.5 – Mensagem recuperada vai SEMPRE para o lugar dela (2026-12-17)
 
-**Base:** `josuemadureira/chatwoot-custom:1.24.4`. Imagem `v4.18.33`. Só o backend mudou. **EM PRODUÇÃO** (deploy autorizado, 2026-12-17). **ESTE É O ÚLTIMO.**
+**Base:** `josuemadureira/chatwoot-custom:1.24.4`. Imagem `v4.18.33`. Só o backend mudou. Substituída pela 1.24.6.
 
 - A pedido do usuário, a mensagem recuperada de um aviso "[Undecryptable]" passa a ocupar **sempre** o lugar e o horário do aviso original — inclusive quando a conversa já foi resolvida (antes, nesse caso, entrava como mensagem nova).
 - Consequência: em conversa resolvida, a recuperação não reabre a conversa nem notifica — o texto aparece no lugar certo para quem abrir a conversa.
@@ -740,11 +750,11 @@ COPY copilot/CopilotLauncher.vue /app/app/javascript/dashboard/components-next/c
 #
 # 2. Build da imagem
 cd chatwoot-fix
-docker build -t josuemadureira/chatwoot-custom:1.24.5 .
+docker build -t josuemadureira/chatwoot-custom:1.24.6 .
 
 # 3. Push para o Docker Hub
 docker login -u josuemadureira
-docker push josuemadureira/chatwoot-custom:1.24.5
+docker push josuemadureira/chatwoot-custom:1.24.6
 ```
 
 ---
@@ -772,10 +782,10 @@ NODE_ENV=production pnpm exec vite build
 
 ## 🚀 Deploy
 
-O Chatwoot roda em Docker (gerenciado pelo Portainer). O compose usa as imagens `josuemadureira/chatwoot-custom:1.24.5`.
+O Chatwoot roda em Docker (gerenciado pelo Portainer). O compose usa as imagens `josuemadureira/chatwoot-custom:1.24.6`.
 
 1. Faça **backup do compose** antes de editar.
-2. No compose, troque a versão (`1.24.4` → `1.24.5`) em `chatwoot_app` e `chatwoot_sidekiq`. A partir da 1.24.0, os dois serviços também precisam das variáveis `ORKESIO_URL`, `ORKESIO_TOKEN`, `ORKESIO_INBOX_ID`, `ORKESIO_CHATWOOT_INBOX_IDS` e `ORKESIO_WEBHOOK_SECRET` (valores só no compose do servidor — nunca no repositório).
+2. No compose, troque a versão (`1.24.5` → `1.24.6`) em `chatwoot_app` e `chatwoot_sidekiq`. A partir da 1.24.0, os dois serviços também precisam das variáveis `ORKESIO_URL`, `ORKESIO_TOKEN`, `ORKESIO_INBOX_ID`, `ORKESIO_CHATWOOT_INBOX_IDS` e `ORKESIO_WEBHOOK_SECRET` (valores só no compose do servidor — nunca no repositório).
 3. Suba apenas os serviços alterados (Postgres/Redis ficam intocados):
 
 ```bash
@@ -790,7 +800,7 @@ docker compose -f <caminho-compose> -p chatwoot up -d chatwoot_app chatwoot_side
 
 | Pasta/Arquivo | Conteúdo |
 |---|---|
-| `chatwoot-fix/Dockerfile` | Overlay da imagem 1.24.5 |
+| `chatwoot-fix/Dockerfile` | Overlay da imagem 1.24.6 |
 | `chatwoot-fix/internal_chat_controller.rb` | Controller corrigido (bugs 1 e 2 + `latest_ids` com `.reorder` + reply `in_reply_to`/`replied_to` + **forward** + **`create_group`** + `has_open_chat` só p/ conversas diretas) |
 | `chatwoot-fix/config/routes.rb` | Rotas (inclui `post :forward` e `post :create_group` — a base v4.14.2 não tem) |
 | `chatwoot-fix/app/services/whatsapp/incoming_message_base_service.rb` | Sanitização de filename de anexos recebidos (corta o sufixo `;filename*=`) — 1.10.0 |
@@ -804,7 +814,7 @@ docker compose -f <caminho-compose> -p chatwoot up -d chatwoot_app chatwoot_side
 | `chatwoot-fix/app/javascript/dashboard/components-next/NewConversation/components/ContactSelector.vue` | Mostra "Contato - Empresa" no picker de nova conversa — 1.18.0 |
 | `chatwoot-fix/app/javascript/dashboard/assets/images/no-chat-custom.jpg` + `EmptyStateMessage.vue` | Imagem personalizada na tela "sem conversa selecionada" — 1.19.0 |
 | `chatwoot-fix/app/javascript/dashboard/assets/images/no-internal-chat-custom.jpg` + `InternalChatLayout.vue` | Imagem personalizada no Chat Interno sem conversa selecionada — 1.20.0 |
-| `chatwoot-fix/app/controllers/api/v1/accounts/conversations/messages_controller.rb` | Caixas API (Orkesio/Uazapi): mensagem de cliente em conversa resolvida vai para conversa nova — 1.23.0; ação `edit_content` (editar no WhatsApp) + absorção do eco "✏️ [Mensagem editada]" — 1.24.0; mensagem recuperada do Undecryptable preenche a original — 1.24.4 (sempre, mesmo resolvida — 1.24.5) |
+| `chatwoot-fix/app/controllers/api/v1/accounts/conversations/messages_controller.rb` | Caixas API (Orkesio/Uazapi): mensagem de cliente em conversa resolvida vai para conversa nova — 1.23.0; ação `edit_content` (editar no WhatsApp) + absorção do eco "✏️ [Mensagem editada]" — 1.24.0; mensagem recuperada do Undecryptable preenche a original — 1.24.4 (sempre, mesmo resolvida — 1.24.5); exclusão de mensagens enviadas liberada para todos nas caixas Orkesio — 1.24.6 |
 | `chatwoot-fix/app/services/orkesio/client.rb` | Cliente da API da Orkesio (busca a mensagem pelo `track_id`, edita, confere assinatura do webhook) — 1.24.0 |
 | `chatwoot-fix/app/jobs/orkesio/status_update_job.rb` + `app/controllers/webhooks/orkesio_controller.rb` | Webhook `POST /webhooks/orkesio` (evento `message.status`, assinado) → ✓✓ entregue/lida — 1.24.0 |
 | `chatwoot-fix/app/jobs/orkesio/message_updated_job.rb` | Evento `message.updated` (`content`/`media_ready`): troca o aviso "[Undecryptable]" pelo conteúdo verdadeiro na mesma mensagem — 1.24.1 |
