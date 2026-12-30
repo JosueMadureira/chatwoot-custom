@@ -10,7 +10,8 @@
 
 | Imagem | Descrição |
 |---|---|
-| `josuemadureira/chatwoot-custom:1.24.6` | **Atual + EM PRODUÇÃO** (deploy 2026-12-29) — 1.24.5 + **atendentes (não admin) podem excluir mensagens enviadas** nas caixas da Orkesio |
+| `josuemadureira/chatwoot-custom:1.24.7` | **Atual + EM PRODUÇÃO** (deploy 2026-12-30) — 1.24.6 + **notificações push reativam sozinhas** quando o navegador descarta a inscrição |
+| `josuemadureira/chatwoot-custom:1.24.6` | 1.24.5 + **atendentes (não admin) podem excluir mensagens enviadas** nas caixas da Orkesio |
 | `josuemadureira/chatwoot-custom:1.24.5` | 1.24.4 + mensagem recuperada vai **sempre** para o lugar dela, mesmo em conversa resolvida |
 | `josuemadureira/chatwoot-custom:1.24.4` | 1.24.3 + **mensagem recuperada preenche a original** (no lugar e horário dela) em vez de chegar duplicada |
 | `josuemadureira/chatwoot-custom:1.24.3` | 1.24.2 + **3ª tentativa** de recuperar mensagens "sem abrir" (30 s → +15 min → +30 min) |
@@ -69,7 +70,7 @@
 
 ```bash
 # Baixar a imagem atual
-docker pull josuemadureira/chatwoot-custom:1.24.6
+docker pull josuemadureira/chatwoot-custom:1.24.7
 ```
 
 ---
@@ -80,7 +81,8 @@ Cada versão publicada no Docker Hub tem uma **Release** correspondente no GitHu
 
 | Release | Destaque |
 |---|---|
-| [1.24.6](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.6) — **Latest** | Atendentes podem excluir mensagens enviadas nas caixas da Orkesio |
+| [1.24.7](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.7) — **Latest** | Notificações push reativam sozinhas |
+| [1.24.6](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.6) | Atendentes podem excluir mensagens enviadas nas caixas da Orkesio |
 | [1.24.5](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.5) | Mensagem recuperada vai sempre para o lugar dela (mesmo em conversa resolvida) |
 | [1.24.4](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.4) | Mensagem recuperada (Undecryptable) preenche a original em vez de duplicar |
 | [1.24.3](https://github.com/JosueMadureira/chatwoot-custom/releases/tag/1.24.3) | 3ª tentativa de recuperar mensagens "sem abrir" (+30 min) |
@@ -138,9 +140,18 @@ Cada versão publicada no Docker Hub tem uma **Release** correspondente no GitHu
 
 ## ✨ Funcionalidades Implementadas
 
+### 1.24.7 – Notificações push reativam sozinhas (2026-12-30)
+
+**Base:** `josuemadureira/chatwoot-custom:1.24.6`. Imagem `v4.18.35`. Só o frontend mudou. **EM PRODUÇÃO** (deploy autorizado, 2026-12-30). **ESTE É O ÚLTIMO.**
+
+- 🐛 **Sintoma:** o botão *"Ative notificações push em seu navegador"* (Configurações → Perfil) aparecia desligado todo dia, mesmo com a permissão de notificação concedida. Visto no app instalado pelo **Samsung Internet** (Windows), que descarta a inscrição de push sozinho.
+- 🔧 **Fix:** ao abrir o Chatwoot **e sempre que a janela volta a ficar visível**, se o navegador não tem mais a inscrição mas a permissão continua `granted`, o Chatwoot se inscreve de novo em silêncio (sem pedir nada ao usuário e sem alerta de erro).
+- Quem **desliga o botão de propósito** fica marcado no navegador (`localStorage` `penha_push_opt_out`) e **não** é religado automaticamente; ligar o botão de novo remove a marca.
+- **Arquivos:** `app/javascript/dashboard/App.vue`, `helper/pushHelper.js`, `routes/dashboard/settings/profile/NotificationPreferences.vue` (compilados em `public/vite`).
+
 ### 1.24.6 – Atendentes podem excluir mensagens enviadas nas caixas da Orkesio (2026-12-29)
 
-**Base:** `josuemadureira/chatwoot-custom:1.24.5`. Imagem `v4.18.34`. Só o backend mudou. **EM PRODUÇÃO** (deploy autorizado, 2026-12-29). **ESTE É O ÚLTIMO.**
+**Base:** `josuemadureira/chatwoot-custom:1.24.5`. Imagem `v4.18.34`. Só o backend mudou. Substituída pela 1.24.7.
 
 - 🐛 **Sintoma:** depois da migração para a Orkesio, excluir mensagem passou a apagar também no WhatsApp do cliente — mas usuários que não são administradores recebiam *"Apenas administradores podem excluir mensagens de clientes"*. O bloqueio vinha da época da API oficial da Meta, quando excluir só apagava do Chatwoot.
 - 🔧 **Fix (`MessagesController#destroy`):** mensagens **enviadas** (`outgoing`) em caixas configuradas na Orkesio (`ORKESIO_CHATWOOT_INBOX_IDS`) podem ser excluídas por **qualquer usuário**. Continuam só para administradores: mensagens **recebidas** do cliente (excluir apagaria só do Chatwoot) e caixas que não são da Orkesio (ex.: Financeiro, ainda na API oficial).
@@ -750,11 +761,11 @@ COPY copilot/CopilotLauncher.vue /app/app/javascript/dashboard/components-next/c
 #
 # 2. Build da imagem
 cd chatwoot-fix
-docker build -t josuemadureira/chatwoot-custom:1.24.6 .
+docker build -t josuemadureira/chatwoot-custom:1.24.7 .
 
 # 3. Push para o Docker Hub
 docker login -u josuemadureira
-docker push josuemadureira/chatwoot-custom:1.24.6
+docker push josuemadureira/chatwoot-custom:1.24.7
 ```
 
 ---
@@ -782,10 +793,10 @@ NODE_ENV=production pnpm exec vite build
 
 ## 🚀 Deploy
 
-O Chatwoot roda em Docker (gerenciado pelo Portainer). O compose usa as imagens `josuemadureira/chatwoot-custom:1.24.6`.
+O Chatwoot roda em Docker (gerenciado pelo Portainer). O compose usa as imagens `josuemadureira/chatwoot-custom:1.24.7`.
 
 1. Faça **backup do compose** antes de editar.
-2. No compose, troque a versão (`1.24.5` → `1.24.6`) em `chatwoot_app` e `chatwoot_sidekiq`. A partir da 1.24.0, os dois serviços também precisam das variáveis `ORKESIO_URL`, `ORKESIO_TOKEN`, `ORKESIO_INBOX_ID`, `ORKESIO_CHATWOOT_INBOX_IDS` e `ORKESIO_WEBHOOK_SECRET` (valores só no compose do servidor — nunca no repositório).
+2. No compose, troque a versão (`1.24.6` → `1.24.7`) em `chatwoot_app` e `chatwoot_sidekiq`. A partir da 1.24.0, os dois serviços também precisam das variáveis `ORKESIO_URL`, `ORKESIO_TOKEN`, `ORKESIO_INBOX_ID`, `ORKESIO_CHATWOOT_INBOX_IDS` e `ORKESIO_WEBHOOK_SECRET` (valores só no compose do servidor — nunca no repositório).
 3. Suba apenas os serviços alterados (Postgres/Redis ficam intocados):
 
 ```bash
@@ -800,7 +811,7 @@ docker compose -f <caminho-compose> -p chatwoot up -d chatwoot_app chatwoot_side
 
 | Pasta/Arquivo | Conteúdo |
 |---|---|
-| `chatwoot-fix/Dockerfile` | Overlay da imagem 1.24.6 |
+| `chatwoot-fix/Dockerfile` | Overlay da imagem 1.24.7 |
 | `chatwoot-fix/internal_chat_controller.rb` | Controller corrigido (bugs 1 e 2 + `latest_ids` com `.reorder` + reply `in_reply_to`/`replied_to` + **forward** + **`create_group`** + `has_open_chat` só p/ conversas diretas) |
 | `chatwoot-fix/config/routes.rb` | Rotas (inclui `post :forward` e `post :create_group` — a base v4.14.2 não tem) |
 | `chatwoot-fix/app/services/whatsapp/incoming_message_base_service.rb` | Sanitização de filename de anexos recebidos (corta o sufixo `;filename*=`) — 1.10.0 |
